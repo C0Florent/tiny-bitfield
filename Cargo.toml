@@ -3,5 +3,8 @@ name = "tiny_bitfield"
 version = "0.1.0"
 edition = "2024"
 
+[workspace]
+members = [ ".", "tiny_bitfield_proc_macro" ]
+
 [dependencies]
 tiny_bitfield_proc_macro = { path = "./tiny_bitfield_proc_macro" }
