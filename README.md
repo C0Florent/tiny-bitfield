@@ -1,9 +1,12 @@
-A simple crate to read (decode) bitfields stored as unsigned ints.
+## `tiny-bitfield`
+
+A simple crate to read (decode) bitfields stored as unsigned ints, designed for
+small bitfields (a few bytes long).
 
 This crate focuses on visual explicitness and ease of use (not having to manually count bits or write bitmasks), with as many compile time checks as possible, so that if it both looks correct to the eye and compiles, it's almost guaranteed to be correct.
 Works for input types `u8` to `u128`, extracts fields as unsigned ints and bool only (for now)
 
-## Examples
+### Examples
 
 Basic use: split a number in fields, keep the one-character variable names
 ```rust
@@ -60,9 +63,9 @@ assert_eq!(zero, 0u8);
 assert_eq!(one, 1u16);
 ```
 
-Go to the documentation for further information on what's allowed and what's compile-time checked for you.
+Read the full documentation for further information on what's allowed and what's compile-time checked for you.
 
-## Potential future features / TODOs
+### Potential future features / TODOs
 
 - Attribute/derive macros for single elem tuple structs (newtype wrappers)
   Would allow to "reuse" a bitfield pattern, and potentially have setters too
