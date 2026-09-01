@@ -1,7 +1,13 @@
 [package]
 name = "tiny_bitfield"
+description = "Concise macros to manipulate small bitfields"
 version = "0.1.0"
 edition = "2024"
+
+repository = "https://github.com/C0Florent/tiny-bitfield"
+readme = "README.md"
+license = "MIT"
+keywords = [ "bitfield", "macros" ]
 
 [workspace]
 members = [ ".", "tiny_bitfield_proc_macro" ]
