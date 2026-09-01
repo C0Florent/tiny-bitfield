@@ -1,16 +1,26 @@
 [package]
 name = "tiny_bitfield"
 description = "Concise macros to manipulate small bitfields"
+
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+readme.workspace = true
+license.workspace = true
+keywords.workspace = true
+publish.workspace = true
+
+[workspace]
+members = [ ".", "tiny_bitfield_proc_macro" ]
+# default config for all workspace members
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
-
 repository = "https://github.com/C0Florent/tiny-bitfield"
 readme = "README.md"
 license = "MIT"
 keywords = [ "bitfield", "macros" ]
-
-[workspace]
-members = [ ".", "tiny_bitfield_proc_macro" ]
+publish = true
 
 [dependencies]
-tiny_bitfield_proc_macro = { path = "./tiny_bitfield_proc_macro" }
+tiny_bitfield_proc_macro = { path = "./tiny_bitfield_proc_macro", version = "0.1.0" }
