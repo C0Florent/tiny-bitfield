@@ -1,4 +1,4 @@
-//! # README copy (for doctests and completeness)
+//! # README copy (for doctests and quick reference)
 //!
 #![doc = include_str!("../README.md")]
 //!
@@ -38,8 +38,8 @@
 //!
 //! Each character of the bit pattern assigns a bit to a field, from most
 //! significant to least significant bit (the same order as in numeric literals).
-//! Underscores can be use to ignore bits.<br>
-//! For example in a `u8` bit pattern: `aaab__cc` maps to the three most significant
+//! Underscores can be used to ignore bits.<br>
+//! For example in a `u8` bit pattern: `aaab__cc` maps the three most significant
 //! bits to a field `a`, the fourth most significant to `b`, ignore the two next bits,
 //! and name the two least significant bits `c`.<br>
 //! Characters other than underscore can only be used consecutively (`aaabbbaa`
@@ -78,4 +78,18 @@
 //! This means you can't accidentally mark a 9-bit field as `u8`, and only
 //! 1-bit fields can be marked as `bool`.
 
+/// Bind local variables from decoding a value with the given bit pattern
+///
+/// This macro will split the value according to the specified bit pattern
+/// and rename/retypes (as defined in the
+/// [top-level docs](self#bit-pattern--renameretype-block-syntax)): the value is moved,
+/// and new local variables are brought to scope with the name defined in the
+/// bit pattern (+ optional rename), with the type they were defined to have.
+///
+/// # Syntax
+/// `bitfield_read!(` \<value\> `:` \<bit pattern + rename/retype block\> `);`
+///
+/// The value will only be evaluated in single time: in case it is a function call,
+/// the function will be called once, and the result will be stored to be split in
+/// fields).
 pub use tiny_bitfield_proc_macro::bitfield_read;
