@@ -84,3 +84,17 @@ fn complex_decode() {
     assert_eq!(bar, 0b011);
     assert_eq!(baz, 0);
 }
+
+#[test]
+fn non_ascii_numerals() {
+    // we can't use digits 0-9 as identifiers, but other numerals exist!
+    bitfield_read!(0b10010010 : 一一一二二二三三 (
+        one = 一;
+        two = 二;
+        three = 三;
+    ));
+
+    assert_eq!(one, 0b100);
+    assert_eq!(two, 0b100);
+    assert_eq!(three, 0b10);
+}
