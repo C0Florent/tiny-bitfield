@@ -1,7 +1,9 @@
 use std::{fmt::Display, num::NonZeroU32};
 
-use proc_macro2::{Ident, Literal, Span, TokenStream};
+use proc_macro2::{Ident, Literal, Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
+
+use crate::RenameRetypeGroup;
 
 #[derive(PartialEq, Eq, Debug)]
 pub struct Field {
@@ -106,6 +108,34 @@ impl BitsType {
 pub struct Fields(pub Vec<Field>);
 
 impl Fields {
+    pub fn parse_pattern_with_renames(mut tokens: std::iter::Peekable<impl Iterator<Item = TokenTree>>) -> Self {
+        let mut fields = Self::default();
+        while let Some(TokenTree::Ident(id)) = tokens.next_if(|t| matches!(t, TokenTree::Ident(_))) {
+            for c in id.to_string().chars() {
+                fields
+                    .extend_one_char(c)
+                    .expect("invalid character in bit pattern: {c:?}");
+            }
+        }
+
+        if let Some(rename_block) = tokens.next() {
+            let TokenTree::Group(rename_block) = rename_block else {
+                panic!("expected rename block or end of stream");
+            };
+            let rename_tokens = rename_block.stream().into_iter();
+            let renames = RenameRetypeGroup::from_tokens(rename_tokens, &fields);
+
+            renames.apply_to(&mut fields);
+
+            assert!(
+                tokens.next().is_none(),
+                "unexpected tokens after rename block"
+            );
+        }
+
+        fields
+    }
+
     pub fn bit_length(&self) -> u32 {
         self.0.iter().fold(0, |acc, f| acc + f.width.get())
     }
