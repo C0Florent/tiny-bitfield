@@ -7,9 +7,19 @@ use crate::RenameRetypeGroup;
 
 #[derive(PartialEq, Eq, Debug)]
 pub struct Field {
-    pub name: Ident,
+    pub name: char,
     pub width: NonZeroU32,
+    pub rename: Option<Ident>,
     pub retype: Option<BitsType>,
+}
+
+impl Field {
+    pub fn effective_name(&self) -> impl ToTokens {
+        match &self.rename {
+            Some(r) => r.clone(),
+            None => Ident::new(&self.name.to_string(), Span::call_site()),
+        }
+    }
 }
 
 #[derive(PartialEq, Eq, Debug, Clone, Copy)]
@@ -104,18 +114,26 @@ impl BitsType {
     }
 }
 
-#[derive(PartialEq, Eq, Default)]
-pub struct Fields(pub Vec<Field>);
+#[derive(Default, Eq, PartialEq)]
+pub struct Fields {
+    /// The identifiers that were used in the bit pattern
+    pub idents: Vec<Ident>,
+    pub fields: Vec<Field>,
+}
 
 impl Fields {
-    pub fn parse_pattern_with_renames(mut tokens: std::iter::Peekable<impl Iterator<Item = TokenTree>>) -> Self {
+    pub fn parse_pattern_with_renames(
+        mut tokens: std::iter::Peekable<impl Iterator<Item = TokenTree>>,
+    ) -> Self {
         let mut fields = Self::default();
-        while let Some(TokenTree::Ident(id)) = tokens.next_if(|t| matches!(t, TokenTree::Ident(_))) {
+        while let Some(TokenTree::Ident(id)) = tokens.next_if(|t| matches!(t, TokenTree::Ident(_)))
+        {
             for c in id.to_string().chars() {
                 fields
                     .extend_one_char(c)
                     .expect("invalid character in bit pattern: {c:?}");
             }
+            fields.idents.push(id);
         }
 
         if let Some(rename_block) = tokens.next() {
@@ -137,28 +155,23 @@ impl Fields {
     }
 
     pub fn bit_length(&self) -> u32 {
-        self.0.iter().fold(0, |acc, f| acc + f.width.get())
+        self.fields.iter().fold(0, |acc, f| acc + f.width.get())
     }
 
-    pub fn has_field(&self, id: &Ident) -> bool {
-        self.0.iter().any(|f| &f.name == id)
+    pub fn has_field(&self, id: char) -> bool {
+        self.fields.iter().any(|f| f.name == id)
     }
 
     pub fn has_char(&self, c: char) -> bool {
-        self.0.iter().any(|f| f.name == c.to_string())
+        self.fields.iter().any(|f| f.name == c)
     }
 
     pub fn generate_bindings(&self, expr: &TokenStream, ty: BitsType) -> TokenStream {
-        let mut rshift = 0;
         let mut decls = quote!();
         let mut assigns = quote!();
 
-        for Field {
-            name,
-            width,
-            retype,
-        } in self.0.iter().rev()
-        {
+        for (f @ Field { width, retype, .. }, rshift) in self.iter_with_rshift() {
+            let name = f.effective_name();
             let width = width.get();
             let mask = Literal::u32_unsuffixed(1_u32.strict_shl(width).strict_sub(1));
             let ty = retype.unwrap_or(ty);
@@ -168,7 +181,6 @@ impl Fields {
             assigns.extend(quote!(
                 #name = (((expr) >> #rshift) & #mask) #as_clause;
             ));
-            rshift += width;
         }
         quote! {
             #decls
@@ -180,21 +192,48 @@ impl Fields {
     }
 
     pub fn extend_one_char(&mut self, c: char) -> Result<(), ()> {
-        if let Some(last) = self.0.last_mut()
-            && last.name == c.to_string()
+        if let Some(last) = self.fields.last_mut()
+            && last.name == c
         {
             last.width = last.width.saturating_add(1);
         } else {
             if c != '_' && self.has_char(c) {
                 return Err(());
             }
-            self.0.push(Field {
-                name: Ident::new(&c.to_string(), Span::call_site()),
+            self.fields.push(Field {
+                name: c,
                 width: NonZeroU32::new(1).unwrap(),
                 retype: None,
+                rename: None,
             });
         }
 
         Ok(())
+    }
+
+    pub fn iter_with_rshift(&self) -> IterWithShift<'_> {
+        IterWithShift {
+            fields_iter: self.fields.iter(),
+            rshift: self.bit_length(),
+        }
+    }
+}
+
+pub struct IterWithShift<'a> {
+    fields_iter: std::slice::Iter<'a, Field>,
+    rshift: u32,
+}
+impl<'a> std::iter::Iterator for IterWithShift<'a> {
+    type Item = (&'a Field, u32);
+    fn next(&mut self) -> Option<Self::Item> {
+        let field = self.fields_iter.next();
+
+        match field {
+            Some(f) => {
+                self.rshift -= f.width.get();
+                Some((f, self.rshift))
+            }
+            None => None,
+        }
     }
 }

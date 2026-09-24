@@ -17,7 +17,7 @@ impl RenameRetypeGroup {
                 .by_ref()
                 .take_while(|t| !matches!(t, TokenTree::Punct(t) if t.as_char() == ';'));
             let one_rename = RenameRetypeField::from_tokens(one_rename);
-            let target = &one_rename.target;
+            let target = one_rename.target;
 
             if !fields.has_field(target) {
                 panic!("rename/retype `{one_rename}` targets {target} which is not a field");
@@ -32,15 +32,15 @@ impl RenameRetypeGroup {
         ret
     }
 
-    pub fn has_target(&self, target: &Ident) -> bool {
-        self.0.iter().any(|f| &f.target == target)
+    pub fn has_target(&self, target: char) -> bool {
+        self.0.iter().any(|f| f.target == target)
     }
 
     pub fn apply_to(&self, fields: &mut Fields) {
         for rename in &self.0 {
             let target = &rename.target;
 
-            for field in &mut fields.0 {
+            for field in &mut fields.fields {
                 if &field.name != target {
                     continue;
                 }
@@ -57,7 +57,7 @@ impl RenameRetypeGroup {
                     field.retype = Some(retype);
                 }
                 if let Some(rename) = &rename.rename {
-                    field.name = rename.clone();
+                    field.rename = Some(rename.clone());
                 }
             }
         }
@@ -66,7 +66,7 @@ impl RenameRetypeGroup {
 
 pub struct RenameRetypeField {
     /// The thing to rename/retype
-    pub target: Ident,
+    pub target: char,
 
     pub retype: Option<BitsType>,
     pub rename: Option<Ident>,
@@ -109,7 +109,7 @@ impl RenameRetypeField {
                 None,
                 _,
             ) if eq.as_char() == '=' => Self {
-                target: from,
+                target: single_char_ident(&from),
                 rename: Some(to),
                 retype: None,
             },
@@ -122,7 +122,7 @@ impl RenameRetypeField {
                 None,
                 _,
             ) if colon.as_char() == ':' => Self {
-                target: field,
+                target: single_char_ident(&field),
                 rename: None,
                 retype: Some(BitsType::try_from(retype).expect("Invalid type")),
             },
@@ -142,7 +142,7 @@ impl RenameRetypeField {
                     );
                 };
                 Self {
-                    target: from,
+                    target: single_char_ident(&from),
                     rename: Some(field),
                     retype: Some(BitsType::try_from(retype).expect("Invalid type")),
                 }
@@ -153,4 +153,15 @@ impl RenameRetypeField {
             }
         }
     }
+}
+
+fn single_char_ident(id: &Ident) -> char {
+    let id_str = id.to_string();
+    assert_eq!(
+        id_str.chars().count(),
+        1,
+        "expected single character identifier"
+    );
+
+    id_str.chars().next().unwrap()
 }
