@@ -93,3 +93,5 @@
 /// the function will be called once, and the result will be stored to be split in
 /// fields).
 pub use tiny_bitfield_proc_macro::bitfield_read;
+
+pub use tiny_bitfield_proc_macro::bitfield_newtype;
