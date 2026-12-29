@@ -7,8 +7,8 @@ use crate::{
 };
 
 mod fields;
-mod rename_fields;
 mod newtype;
+mod rename_fields;
 
 #[proc_macro]
 pub fn bitfield_read(ts: proc_macro::TokenStream) -> proc_macro::TokenStream {
@@ -32,8 +32,7 @@ fn bitfield_read_impl(ts: TokenStream) -> TokenStream {
 
     let fields = Fields::parse_pattern_with_renames(tokens);
 
-    let ty = BitsType::try_from(fields.bit_length()).expect("invalid bit pattern length");
-    fields.generate_bindings(&expr, ty)
+    fields.generate_bindings(&expr)
 }
 
 fn bitfield_newtype_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -41,7 +40,7 @@ fn bitfield_newtype_impl(attr: TokenStream, item: TokenStream) -> TokenStream {
     println!(
         "==== {} =====",
         fields
-            .idents
+            .idents()
             .iter()
             .by_ref()
             .map(|id| id.to_string())

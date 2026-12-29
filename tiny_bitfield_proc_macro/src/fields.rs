@@ -114,14 +114,17 @@ impl BitsType {
     }
 }
 
+/// A [`Fields`] that may still be mid-parsing: struct
+/// members are publicly mutable, and the [`BitsType`] isn't
+/// known yet
 #[derive(Default, Eq, PartialEq)]
-pub struct Fields {
+pub struct FieldsBuilder {
     /// The identifiers that were used in the bit pattern
     pub idents: Vec<Ident>,
     pub fields: Vec<Field>,
 }
 
-impl Fields {
+impl FieldsBuilder {
     pub fn parse_pattern_with_renames(
         mut tokens: std::iter::Peekable<impl Iterator<Item = TokenTree>>,
     ) -> Self {
@@ -166,9 +169,64 @@ impl Fields {
         self.fields.iter().any(|f| f.name == c)
     }
 
-    pub fn generate_bindings(&self, expr: &TokenStream, ty: BitsType) -> TokenStream {
+    pub fn extend_one_char(&mut self, c: char) -> Result<(), ()> {
+        if let Some(last) = self.fields.last_mut()
+            && last.name == c
+        {
+            last.width = last.width.saturating_add(1);
+        } else {
+            if c != '_' && self.has_char(c) {
+                return Err(());
+            }
+            self.fields.push(Field {
+                name: c,
+                width: NonZeroU32::new(1).unwrap(),
+                retype: None,
+                rename: None,
+            });
+        }
+
+        Ok(())
+    }
+}
+
+
+#[derive(Eq, PartialEq)]
+pub struct Fields {
+    idents: Vec<Ident>,
+    fields: Vec<Field>,
+    ty: BitsType,
+}
+
+/// A finalised [`FieldsBuilder`], checked for correctness and no longer mutable
+impl Fields {
+    pub fn idents(&self) -> &[Ident] {
+        &self.idents
+    }
+    pub fn fields(&self) -> &[Field] {
+        &self.fields
+    }
+    pub fn bits_type(&self) -> BitsType {
+        self.ty
+    }
+
+    pub fn from_builder(builder: FieldsBuilder) -> Self {
+        let ty = BitsType::try_from(builder.bit_length()).expect("invalid bit pattern length");
+        let FieldsBuilder { idents, fields } = builder;
+
+        Self { idents, fields, ty }
+    }
+
+    pub fn parse_pattern_with_renames(
+        tokens: std::iter::Peekable<impl Iterator<Item = TokenTree>>,
+    ) -> Self {
+        Self::from_builder(FieldsBuilder::parse_pattern_with_renames(tokens))
+    }
+
+    pub fn generate_bindings(&self, expr: &TokenStream) -> TokenStream {
         let mut decls = quote!();
         let mut assigns = quote!();
+        let ty = self.ty;
 
         for (f @ Field { width, retype, .. }, rshift) in self.iter_with_rshift() {
             let name = f.effective_name();
@@ -191,30 +249,10 @@ impl Fields {
         }
     }
 
-    pub fn extend_one_char(&mut self, c: char) -> Result<(), ()> {
-        if let Some(last) = self.fields.last_mut()
-            && last.name == c
-        {
-            last.width = last.width.saturating_add(1);
-        } else {
-            if c != '_' && self.has_char(c) {
-                return Err(());
-            }
-            self.fields.push(Field {
-                name: c,
-                width: NonZeroU32::new(1).unwrap(),
-                retype: None,
-                rename: None,
-            });
-        }
-
-        Ok(())
-    }
-
     pub fn iter_with_rshift(&self) -> IterWithShift<'_> {
         IterWithShift {
             fields_iter: self.fields.iter(),
-            rshift: self.bit_length(),
+            rshift: self.ty.bits(),
         }
     }
 }
@@ -226,14 +264,9 @@ pub struct IterWithShift<'a> {
 impl<'a> std::iter::Iterator for IterWithShift<'a> {
     type Item = (&'a Field, u32);
     fn next(&mut self) -> Option<Self::Item> {
-        let field = self.fields_iter.next();
+        let f = self.fields_iter.next()?;
 
-        match field {
-            Some(f) => {
-                self.rshift -= f.width.get();
-                Some((f, self.rshift))
-            }
-            None => None,
-        }
+        self.rshift -= f.width.get();
+        Some((f, self.rshift))
     }
 }

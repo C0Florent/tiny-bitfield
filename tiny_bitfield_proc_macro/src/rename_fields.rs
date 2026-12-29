@@ -2,13 +2,13 @@ use std::fmt::Display;
 
 use proc_macro2::{Ident, TokenTree};
 
-use crate::{BitsType, Fields};
+use crate::{BitsType, fields::FieldsBuilder};
 
 #[derive(Default)]
 pub struct RenameRetypeGroup(pub Vec<RenameRetypeField>);
 
 impl RenameRetypeGroup {
-    pub fn from_tokens(toks: impl Iterator<Item = TokenTree>, fields: &Fields) -> Self {
+    pub fn from_tokens(toks: impl Iterator<Item = TokenTree>, builder: &FieldsBuilder) -> Self {
         let mut toks = toks.peekable();
         let mut ret = Self::default();
 
@@ -19,7 +19,7 @@ impl RenameRetypeGroup {
             let one_rename = RenameRetypeField::from_tokens(one_rename);
             let target = one_rename.target;
 
-            if !fields.has_field(target) {
+            if !builder.has_field(target) {
                 panic!("rename/retype `{one_rename}` targets {target} which is not a field");
             }
             if ret.has_target(target) {
@@ -36,11 +36,11 @@ impl RenameRetypeGroup {
         self.0.iter().any(|f| f.target == target)
     }
 
-    pub fn apply_to(&self, fields: &mut Fields) {
+    pub fn apply_to(&self, builder: &mut FieldsBuilder) {
         for rename in &self.0 {
             let target = &rename.target;
 
-            for field in &mut fields.fields {
+            for field in &mut builder.fields {
                 if &field.name != target {
                     continue;
                 }

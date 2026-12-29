@@ -6,7 +6,7 @@ use crate::fields::Fields;
 impl Fields {
     pub fn newtype_doc_comment(&self) -> TokenStream {
         let bitpat_str = self
-            .idents
+            .idents()
             .iter()
             .by_ref()
             .map(|id| id.to_string())
@@ -35,7 +35,7 @@ impl Fields {
 
         let doc = format!(
             "# Bitfield\n Bits: `{bitpat_str}` ({} bits)\n{field_docs}\n",
-            self.bit_length()
+            self.bits_type().bits()
         );
 
         quote! {
