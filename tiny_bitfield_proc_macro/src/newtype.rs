@@ -1,4 +1,4 @@
-use proc_macro2::TokenStream;
+use proc_macro2::{Ident, TokenStream};
 use quote::quote;
 
 use crate::fields::Fields;
@@ -36,6 +36,63 @@ impl Fields {
 
         quote! {
             #[doc = #doc]
+        }
+    }
+
+    pub fn newtype_split_fields_impl(&self, struct_name: Ident) -> TokenStream {
+        let split_members = self
+            .fields()
+            .iter()
+            .map(|f| {
+                let name = f.effective_name();
+                let ty = f.ty();
+                quote! { pub #name: #ty, }
+            })
+            .collect::<TokenStream>();
+
+        let split_fields = self
+            .iter_with_rshift()
+            .map(|(f, rshift)| {
+                let name = f.effective_name();
+                let value = f.extract_from_expr(quote!(self.0), rshift);
+
+                quote! { #name: #value, }
+            })
+            .collect::<TokenStream>();
+
+        let fields_or = self
+            .iter_with_rshift()
+            .map(|(f, rshift)| {
+                let mask = f.bitmask();
+                let name = f.effective_name();
+                quote! { | ((self.#name & #mask) << #rshift) }
+            })
+            .collect::<TokenStream>();
+
+        quote! {
+            const _: () = {
+                struct SplitFields {
+                    #split_members
+                }
+
+                impl ::tiny_bitfield::BitFieldNewtype for #struct_name {
+                    type SplitFields = SplitFields;
+
+                    fn split(self) -> Self::SplitFields {
+                        SplitFields {
+                            #split_fields
+                        }
+                    }
+                }
+
+                impl ::tiny_bitfield::SplitBitField {
+                    type From = #struct_name;
+
+                    fn pack(self) -> Self::From {
+                        Self::From(0 #fields_or)
+                    }
+                }
+            }
         }
     }
 }

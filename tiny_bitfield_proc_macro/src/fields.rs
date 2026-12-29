@@ -1,7 +1,7 @@
 use std::{fmt::Display, num::NonZeroU32};
 
 use proc_macro2::{Ident, Literal, Span, TokenStream, TokenTree};
-use quote::{ToTokens, quote};
+use quote::{ToTokens, format_ident, quote};
 
 use crate::RenameRetypeGroup;
 
@@ -229,6 +229,19 @@ impl Field {
         }
     }
 
+    pub fn bitmask(&self) -> impl ToTokens {
+        Literal::u32_unsuffixed(1_u32.strict_shl(self.width.get()).strict_sub(1))
+    }
+
+    pub fn extract_from_expr(&self, expr: impl ToTokens, rshift: u32) -> impl ToTokens {
+        let mask = self.bitmask();
+        let as_clause = self.ty.cast();
+
+        quote!(
+            ((((#expr) >> #rshift) & #mask) #as_clause);
+        )
+    }
+
     pub fn effective_name(&self) -> impl ToTokens {
         match &self.rename {
             Some(r) => r.clone(),
@@ -279,15 +292,13 @@ impl Fields {
         let mut assigns = quote!();
         let ty = self.ty;
 
-        for (f @ Field { width, ty, .. }, rshift) in self.iter_with_rshift() {
+        for (f @ Field { ty, .. }, rshift) in self.iter_with_rshift() {
             let name = f.effective_name();
-            let width = width.get();
-            let mask = Literal::u32_unsuffixed(1_u32.strict_shl(width).strict_sub(1));
-            let as_clause = ty.cast();
+            let value = f.extract_from_expr(format_ident!("expr"), rshift);
 
             decls.extend(quote!(let #name: #ty;));
             assigns.extend(quote!(
-                #name = (((expr) >> #rshift) & #mask) #as_clause;
+                #name = #value;
             ));
         }
         quote! {

@@ -95,3 +95,15 @@
 pub use tiny_bitfield_proc_macro::bitfield_read;
 
 pub use tiny_bitfield_proc_macro::bitfield_newtype;
+
+pub trait BitFieldNewtype: Copy {
+    type SplitFields: SplitBitField<From = Self>;
+
+    fn split(self) -> Self::SplitFields;
+}
+
+pub trait SplitBitField {
+    type From;
+
+    fn pack(self) -> Self::From;
+}
