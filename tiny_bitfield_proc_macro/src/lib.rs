@@ -8,6 +8,7 @@ use crate::{
 
 mod fields;
 mod rename_fields;
+mod newtype;
 
 #[proc_macro]
 pub fn bitfield_read(ts: proc_macro::TokenStream) -> proc_macro::TokenStream {
