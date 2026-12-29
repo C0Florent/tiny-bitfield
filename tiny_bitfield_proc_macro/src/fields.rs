@@ -6,20 +6,11 @@ use quote::{ToTokens, quote};
 use crate::RenameRetypeGroup;
 
 #[derive(PartialEq, Eq, Debug)]
-pub struct Field {
+pub struct FieldBuilder {
     pub name: char,
     pub width: NonZeroU32,
     pub rename: Option<Ident>,
     pub retype: Option<BitsType>,
-}
-
-impl Field {
-    pub fn effective_name(&self) -> impl ToTokens {
-        match &self.rename {
-            Some(r) => r.clone(),
-            None => Ident::new(&self.name.to_string(), Span::call_site()),
-        }
-    }
 }
 
 #[derive(PartialEq, Eq, Debug, Clone, Copy)]
@@ -121,7 +112,7 @@ impl BitsType {
 pub struct FieldsBuilder {
     /// The identifiers that were used in the bit pattern
     pub idents: Vec<Ident>,
-    pub fields: Vec<Field>,
+    pub fields: Vec<FieldBuilder>,
 }
 
 impl FieldsBuilder {
@@ -178,7 +169,7 @@ impl FieldsBuilder {
             if c != '_' && self.has_char(c) {
                 return Err(());
             }
-            self.fields.push(Field {
+            self.fields.push(FieldBuilder {
                 name: c,
                 width: NonZeroU32::new(1).unwrap(),
                 retype: None,
@@ -190,6 +181,61 @@ impl FieldsBuilder {
     }
 }
 
+#[derive(PartialEq, Eq, Debug)]
+pub struct Field {
+    name: char,
+    width: NonZeroU32,
+    rename: Option<Ident>,
+    ty: BitsType,
+    /// Whether this type was explicitly set with a retype or if it's
+    /// just inherited from the parent type
+    explicit_type: bool,
+}
+
+impl Field {
+    pub fn name(&self) -> char {
+        self.name
+    }
+    pub fn width(&self) -> NonZeroU32 {
+        self.width
+    }
+    pub fn rename(&self) -> Option<&Ident> {
+        self.rename.as_ref()
+    }
+    pub fn ty(&self) -> BitsType {
+        self.ty
+    }
+    pub fn is_explicit(&self) -> bool {
+        self.explicit_type
+    }
+
+    pub fn from_builder(builder: FieldBuilder, default_type: BitsType) -> Self {
+        let FieldBuilder {
+            name,
+            width,
+            rename,
+            retype,
+        } = builder;
+
+        let explicit_type = retype.is_some();
+        let ty = retype.unwrap_or(default_type);
+
+        Self {
+            name,
+            width,
+            rename,
+            ty,
+            explicit_type,
+        }
+    }
+
+    pub fn effective_name(&self) -> impl ToTokens {
+        match &self.rename {
+            Some(r) => r.clone(),
+            None => Ident::new(&self.name.to_string(), Span::call_site()),
+        }
+    }
+}
 
 #[derive(Eq, PartialEq)]
 pub struct Fields {
@@ -214,6 +260,11 @@ impl Fields {
         let ty = BitsType::try_from(builder.bit_length()).expect("invalid bit pattern length");
         let FieldsBuilder { idents, fields } = builder;
 
+        let fields = fields
+            .into_iter()
+            .map(|b| Field::from_builder(b, ty))
+            .collect::<Vec<_>>();
+
         Self { idents, fields, ty }
     }
 
@@ -228,12 +279,11 @@ impl Fields {
         let mut assigns = quote!();
         let ty = self.ty;
 
-        for (f @ Field { width, retype, .. }, rshift) in self.iter_with_rshift() {
+        for (f @ Field { width, ty, .. }, rshift) in self.iter_with_rshift() {
             let name = f.effective_name();
             let width = width.get();
             let mask = Literal::u32_unsuffixed(1_u32.strict_shl(width).strict_sub(1));
-            let ty = retype.unwrap_or(ty);
-            let as_clause = retype.map(BitsType::cast).unwrap_or_default();
+            let as_clause = ty.cast();
 
             decls.extend(quote!(let #name: #ty;));
             assigns.extend(quote!(

@@ -15,21 +15,17 @@ impl Fields {
         let field_docs = self
             .iter_with_rshift()
             .map(|(f, rshift)| {
-                let name = &f.name;
-                let o_retype = f
-                    .retype
-                    .as_ref()
-                    .map(|r| format!(" ({r})"))
-                    .unwrap_or_default();
+                let name = &f.name();
+                let ty = f.ty();
                 let o_rename = f
-                    .rename
+                    .rename()
                     .as_ref()
                     .map(|r| format!(": {r}"))
                     .unwrap_or_default();
-                let bits = f.width.get();
+                let bits = f.width().get();
                 let bit_hi = rshift + bits - 1;
                 let bit_lo = rshift;
-                format!("- `{name}`{o_retype}{o_rename}: {bits} bits ({bit_hi}-{bit_lo})\n")
+                format!("- `{name}` ({ty}){o_rename}: {bits} bits ({bit_hi}-{bit_lo})\n")
             })
             .collect::<String>();
 
